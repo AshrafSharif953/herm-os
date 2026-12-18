@@ -113,6 +113,7 @@ has_package python3
 has_package live-config
 has_package live-config-systemd
 has_package user-setup
+has_package xdotool
 has_file etc/lightdm/lightdm.conf.d/60-herm-autologin.conf
 has_text etc/lightdm/lightdm.conf.d/60-herm-autologin.conf 'autologin-user=herm'
 has_package python3-openpyxl

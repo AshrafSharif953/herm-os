@@ -152,6 +152,36 @@ if wait_for 600 server_up; then
     else
         mark "note firefox does not have the HERM chat open yet"
     fi
+
+    # --- the chat window is actually on the screen -----------------------
+    # A running browser is not a visible one: started before the window manager, its
+    # window can end up unplaced or behind. Ask the X server for a visible window,
+    # activate it if it exists, and open one as the user if it does not. This runs as
+    # the live user because the X session belongs to them.
+    win_check() { runuser -u "$LIVE_USER" -- env HOME="/home/$LIVE_USER" DISPLAY=:0 \
+        xdotool search --onlyvisible --class firefox 2>/dev/null | head -n1; }
+    win=$(win_check)
+    if [ -z "$win" ]; then
+        mark "note no visible firefox window yet, opening the chat as the live user"
+        runuser -u "$LIVE_USER" -- env HOME="/home/$LIVE_USER" DISPLAY=:0 \
+            setsid /usr/local/bin/herm-gui >/dev/null 2>&1 &
+        # An emulated machine opens a browser slowly: give it up to two minutes.
+        tries=0
+        while [ "$tries" -lt 8 ] && [ -z "$win" ]; do
+            sleep 15
+            tries=$((tries + 1))
+            win=$(win_check)
+        done
+    fi
+    if [ -n "$win" ]; then
+        runuser -u "$LIVE_USER" -- env HOME="/home/$LIVE_USER" DISPLAY=:0 \
+            xdotool windowactivate "$win" >/dev/null 2>&1 || true
+        sleep 5
+        mark "app-window visible firefox window $win, activated for the screenshot"
+    else
+        mark "FAIL no visible HERM chat window on the screen"
+        fail=1
+    fi
 else
     mark "FAIL the HERM server did not answer on 127.0.0.1:$PORT within 600s"
     tail -n 10 "${HOME:-/home/$LIVE_USER}/.cache/herm-server.log" 2>/dev/null \

@@ -13,3 +13,6 @@ python3-docx
 python3-pil
 sqlite3
 jq
+# xdotool lets the system's own self-test bring the HERM window to the front, so the
+# desktop a person sees (and the screenshot CI takes) has the chat on it.
+xdotool

@@ -14,6 +14,15 @@ LOG="${XDG_CACHE_HOME:-$HOME/.cache}/herm-server.log"
 
 mkdir -p "$WORKSPACE" "${LOG%/*}" 2>/dev/null || true
 
+# Wait for the window manager before opening a window. Starting the browser before
+# xfwm4 is up leaves a window that no window manager has placed: it exists, and the
+# person sees an empty desktop.
+i=0
+while [ "$i" -lt 60 ] && ! pgrep -x xfwm4 >/dev/null 2>&1; do
+    i=$((i + 1))
+    sleep 1
+done
+
 if ! curl -sf --max-time 2 "${URL}api/status" >/dev/null 2>&1; then
     # No server yet: start one, detached from this launcher.
     PYTHONPATH=/opt/herm PYTHONDONTWRITEBYTECODE=1 \

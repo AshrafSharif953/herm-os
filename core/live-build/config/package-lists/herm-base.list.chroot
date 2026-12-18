@@ -1,0 +1,20 @@
+# HERM OS - base system inside the live chroot.
+# Kept deliberately small: every name here is a Debian 13 (trixie) package that
+# exists in the archive, so a build cannot fail on a package that was guessed.
+apt-utils
+ca-certificates
+console-setup
+curl
+file
+htop
+keyboard-configuration
+less
+locales
+nano
+pkexec
+sudo
+tzdata
+ufw
+vim-tiny
+xdg-user-dirs
+xdg-utils

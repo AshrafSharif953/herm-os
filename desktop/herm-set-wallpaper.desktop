@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=HERM wallpaper
+Comment=Apply the HERM wallpaper to every desktop and monitor
+Exec=/usr/local/bin/herm-set-wallpaper
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+OnlyShowIn=XFCE;

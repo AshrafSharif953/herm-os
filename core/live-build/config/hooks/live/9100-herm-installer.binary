@@ -1,0 +1,129 @@
+#!/bin/sh
+# HERM OS - give the Debian installer HERM's identity.
+#
+# Runs in the binary stage (working directory: binary/) after live-build has put the
+# Debian installer on the ISO. Two things happen here:
+#
+#   1. The installer banner (usr/share/graphics/logo_debian.png inside the installer
+#      initrds) is replaced with the HERM banner. That is what the graphical
+#      installer shows at the top of every screen.
+#   2. A preseed file is dropped on the ISO and referenced from the installer boot
+#      entries, so the installer starts in Arabic, with an Egyptian keyboard and the
+#      Cairo timezone, and asks only the questions that are actually the user's
+#      (disk, user account, password).
+#
+# Everything else in the installer stays Debian's. See docs/adr/0006-installer-branding.md.
+set -eu
+
+if [ -d binary/install ]; then
+    ROOT=binary
+elif [ -d install ]; then
+    ROOT=.
+else
+    echo "HERM installer branding: no install/ directory, refusing to pass silently" >&2
+    exit 1
+fi
+
+HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
+# tests run this hook against a fixture tree, so the repository root is overridable
+REPO="${HERM_REPO:-$(cd "$HOOK_DIR/../../../.." && pwd)}"
+BANNER="$REPO/themes/herm-installer/herm-banner.png"
+PRESEED="$REPO/installer/herm-preseed.cfg"
+
+if [ ! -f "$BANNER" ]; then
+    echo "HERM installer branding: banner missing at $BANNER" >&2
+    exit 1
+fi
+if [ ! -f "$PRESEED" ]; then
+    echo "HERM installer branding: preseed missing at $PRESEED" >&2
+    exit 1
+fi
+
+# --- 1. banner inside the installer initrds ------------------------------
+# The graphical installer's initrd is the one every install entry boots and the one that
+# draws the banner, so branding it is mandatory. The text installer's initrd has no
+# banner image at all: it is branded only if it turns out to carry one, and a missing
+# banner there is not an error.
+gtk_initrd="$ROOT/install/gtk/initrd.gz"
+text_initrd="$ROOT/install/initrd.gz"
+if [ ! -f "$gtk_initrd" ]; then
+    echo "HERM installer branding: graphical installer initrd missing at $gtk_initrd" >&2
+    exit 1
+fi
+python3 "$REPO/scripts/brand-installer.py" "$gtk_initrd" "$BANNER"
+# The preseed has to live inside the initrd. d-i reads preseed/file= before the CD is
+# mounted, so a preseed on the ISO root is never read: run 9's installer screenshot showed
+# the language question with English selected, which is what that failure looks like.
+python3 "$REPO/scripts/brand-installer.py" "$gtk_initrd" --preseed "$PRESEED"
+branded=1
+if [ -f "$text_initrd" ]; then
+    if python3 "$REPO/scripts/brand-installer.py" "$text_initrd" --list | grep -q logo_debian; then
+        python3 "$REPO/scripts/brand-installer.py" "$text_initrd" "$BANNER"
+        branded=2
+    else
+        echo "HERM: the text installer initrd carries no banner image, left untouched"
+    fi
+fi
+
+# --- 2. preseed on the ISO, referenced from the install entries -----------
+cp "$PRESEED" "$ROOT/herm-preseed.cfg"
+for cfg in "$ROOT"/isolinux/install.cfg \
+           "$ROOT"/boot/grub/install.cfg \
+           "$ROOT"/boot/grub/install_start.cfg; do
+    [ -f "$cfg" ] || continue
+    # Kernel parameters go before the "---" separator, d-i parameters after it.
+    #
+    # Only console=tty0 here, and deliberately no serial console. With a preseed in the
+    # initramfs, d-i's reopen-console drops to "simple mode": it runs one installer, on the
+    # console the kernel marks preferred. A serial console in that list wins, the installer
+    # then runs on the serial line, and the text front end is chosen - which cannot display
+    # Arabic at all (its language list is filtered to what the console font can draw). With
+    # tty0 alone the installer runs on the virtual console and the GTK front end comes up.
+    # The preseed still writes its markers to /dev/ttyS0 directly, so the serial log keeps
+    # the evidence without being the console.
+    sed -i 's| -\{3\}| console=tty0 ---|g' "$cfg"
+    sed -i 's|\(---[[:space:]]\)|\1preseed/file=/preseed.cfg |g' "$cfg"
+    if grep -q 'preseed/file=/preseed.cfg' "$cfg"; then
+        echo "HERM: preseed wired into $cfg"
+    else
+        echo "HERM installer branding: could not wire the preseed into $cfg" >&2
+        exit 1
+    fi
+done
+
+# --- 3. an unattended entry, for the install test and for hands-off installs -------
+# Written after the branding and preseed rewrites above so nothing else edits this block.
+AUTO_PRESEED="$REPO/installer/herm-preseed-auto.cfg"
+if [ -f "$AUTO_PRESEED" ]; then
+    python3 "$REPO/scripts/brand-installer.py" "$gtk_initrd" \
+        --preseed "$AUTO_PRESEED" --preseed-name preseed-auto.cfg
+    if ! grep -q '^label herm-auto' "$ROOT/isolinux/install.cfg" 2>/dev/null; then
+        cat >> "$ROOT/isolinux/install.cfg" <<'AUTOENTRY'
+
+label herm-auto
+	menu label Install HERM OS (unattended)
+	linux /install/gtk/vmlinuz
+	initrd /install/gtk/initrd.gz
+	append vga=788 auto=true priority=critical console=tty0 --- preseed/file=/preseed-auto.cfg quiet
+AUTOENTRY
+        echo "HERM: unattended install entry added (label herm-auto)"
+    fi
+    for grubcfg in "$ROOT/boot/grub/install.cfg" "$ROOT/boot/grub/install_start.cfg"; do
+        [ -f "$grubcfg" ] || continue
+        if ! grep -q 'unattended' "$grubcfg"; then
+            cat >> "$grubcfg" <<'AUTOGRUB'
+
+menuentry "Install HERM OS (unattended)" {
+	linux	/install/gtk/vmlinuz vga=788 auto=true priority=critical console=tty0 --- preseed/file=/preseed-auto.cfg quiet
+	initrd	/install/gtk/initrd.gz
+}
+AUTOGRUB
+            echo "HERM: unattended install entry added to $grubcfg"
+        fi
+    done
+else
+    echo "HERM installer branding: unattended preseed missing at $AUTO_PRESEED" >&2
+    exit 1
+fi
+
+echo "HERM: installer branded ($branded initrd(s)), Arabic preseed in place"

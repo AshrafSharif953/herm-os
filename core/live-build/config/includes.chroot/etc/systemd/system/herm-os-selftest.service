@@ -1,0 +1,14 @@
+[Unit]
+Description=HERM OS self-test: prove the desktop and HERM AI came up
+Documentation=https://github.com/AshrafSharif953/herm-os/blob/main/docs/TESTING.md
+After=graphical.target lightdm.service
+Wants=lightdm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/herm-os-selftest
+TimeoutStartSec=1800
+RemainAfterExit=yes
+
+[Install]
+WantedBy=graphical.target

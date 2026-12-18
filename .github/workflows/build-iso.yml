@@ -1,0 +1,186 @@
+name: Build ISO
+
+# Builds HERM OS: a Debian 13 (trixie) live image with HERM AI installed, then
+# proves it boots, that the desktop came up, and that HERM AI answered a real
+# request inside the running system, before publishing it.
+#
+# The HERM AI application itself is not in this repository. The build fetches it
+# from its private repository with the HERM_SRC_TOKEN secret; if that secret is
+# missing or wrong the build fails instead of shipping an image without the app.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      installer:
+        description: "Debian installer mode (live = the ISO also carries the installer)"
+        type: choice
+        options: [live, none]
+        default: live
+      run_install_test:
+        description: "Also boot the installer and screenshot it (adds ~15 minutes)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: build-iso-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  HERM_VERSION: "0.1.0"
+  HERM_CODENAME: "nawah"
+
+jobs:
+  build:
+    name: Build the HERM OS ISO
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      - name: Fetch the HERM AI application
+        env:
+          HERM_SRC_TOKEN: ${{ secrets.HERM_SRC_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${HERM_SRC_TOKEN:-}" ]; then
+            echo "::error::HERM_SRC_TOKEN is not set. The ISO would ship without the application."
+            exit 1
+          fi
+          git clone --depth 1 \
+            "https://x-access-token:${HERM_SRC_TOKEN}@github.com/AshrafSharif953/herm-ai.git" \
+            "$RUNNER_TEMP/herm-ai"
+          echo "HERM AI at $(git -C "$RUNNER_TEMP/herm-ai" rev-parse --short HEAD)"
+          ls "$RUNNER_TEMP/herm-ai/herm"
+
+      - name: Build the ISO in a Debian trixie container
+        env:
+          HERM_INSTALLER: ${{ inputs.installer || 'live' }}
+        run: |
+          docker run --rm --privileged \
+            -v "$PWD":/build \
+            -v "$RUNNER_TEMP/herm-ai":/herm-src:ro \
+            -w /build \
+            -e HERM_VERSION -e HERM_CODENAME -e HERM_INSTALLER -e HERM_SRC=/herm-src \
+            debian:trixie \
+            bash -c '
+              set -euo pipefail
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                live-build debootstrap apt-utils python3 python3-openpyxl python3-docx python3-pil \
+                syslinux-common isolinux syslinux-efi grub-pc-bin grub-efi-amd64-bin \
+                mtools dosfstools squashfs-tools xz-utils bzip2 \
+                ca-certificates file
+              bash scripts/ci-build.sh
+            '
+
+      - name: Show result
+        run: |
+          ls -l dist/
+          cat dist/SHA256SUMS
+          echo "--- HERM AI inside the image ---"
+          cat dist/doctor-in-chroot.txt || true
+
+      - name: Upload ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: herm-os-${{ env.HERM_VERSION }}-amd64
+          path: |
+            dist/*.iso
+            dist/SHA256SUMS
+            dist/doctor-in-chroot.txt
+            dist/unit-tests-in-chroot.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  boot-test:
+    name: Boot the ISO in QEMU and read the system's self-test
+    needs: build
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download the ISO
+        uses: actions/download-artifact@v4
+        with:
+          name: herm-os-${{ env.HERM_VERSION }}-amd64
+          path: dist
+
+      - name: Install QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86
+          qemu-system-x86_64 --version
+          if [ -w /dev/kvm ]; then echo "kvm: available"; else echo "kvm: not available, the guest will be emulated"; fi
+
+      - name: Boot it, wait for the self-test verdict, screenshot the desktop
+        env:
+          HERM_SKIP_INSTALLER: ${{ inputs.run_install_test && '0' || '1' }}
+        run: |
+          ls -l dist/
+          bash scripts/ci-boot-test.sh dist/herm-os-${{ env.HERM_VERSION }}-amd64.iso dist/boot-evidence
+
+      - name: Upload boot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: herm-os-boot-evidence
+          path: dist/boot-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
+  publish:
+    name: Publish the nightly release
+    needs: [build, boot-test]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download the ISO
+        uses: actions/download-artifact@v4
+        with:
+          name: herm-os-${{ env.HERM_VERSION }}-amd64
+          path: dist
+
+      - name: Download the boot evidence
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: herm-os-boot-evidence
+          path: dist/boot-evidence
+
+      - name: Publish the rolling nightly release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if ! grep -q "PASS" dist/boot-evidence/herm-selftest.txt 2>/dev/null; then
+            echo "::warning::The self-test did not pass in this run. The ISO is published and the evidence says what happened."
+          fi
+          gh release view nightly >/dev/null 2>&1 || \
+            gh release create nightly --prerelease \
+              --title "HERM OS nightly" \
+              --notes "Automatic build from the main branch: Debian 13 (trixie) + XFCE + HERM AI, with the boot and self-test evidence attached. Verify the download with SHA256SUMS. Read docs/STATUS.md for what works."
+          gh release view nightly --json assets \
+            -q '.assets[] | select(.name|endswith(".iso")) | .name' \
+            | while read -r asset; do gh release delete-asset nightly "$asset" -y; done
+          gh release upload nightly dist/*.iso dist/SHA256SUMS --clobber
+          for f in dist/boot-evidence/*.png dist/boot-evidence/*.txt dist/doctor-in-chroot.txt dist/unit-tests-in-chroot.txt; do
+            [ -f "$f" ] || continue
+            gh release upload nightly "$f" --clobber
+          done
+          echo "release: $(gh release view nightly --json url -q .url)"

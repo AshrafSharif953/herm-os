@@ -1,0 +1,10 @@
+#!/bin/sh
+# HERM AI on HERM OS.
+#
+# The application lives in /opt/herm; this wrapper puts it on PATH so `herm`,
+# `herm serve`, `herm doctor` and the rest work from any directory, as the
+# project's own README documents them.
+set -eu
+export PYTHONPATH="/opt/herm${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONDONTWRITEBYTECODE=1
+exec python3 -m herm "$@"

@@ -1,0 +1,76 @@
+#!/bin/sh
+# HERM OS - rename the boot menu entries from the live-build defaults.
+#
+# live-build runs binary hooks as config/hooks/{normal,live}/*.binary with the
+# working directory set to binary/ (see scripts/build/binary_hooks). Two earlier
+# attempts were never executed at all: config/binary_local-hooks/*.binary and
+# config/hooks/binary/*.hook.binary are not paths live-build looks at, which is how
+# 0.1.0 shipped an ISO whose menu still said "Live system (amd64)".
+#
+# This hook finds the tree from either working directory and fails the build when it
+# changed nothing, so a silent no-op cannot ship again.
+set -eu
+
+if [ -d isolinux ]; then
+    ROOT=.
+elif [ -d binary/isolinux ]; then
+    ROOT=binary
+else
+    echo "HERM boot branding: no isolinux directory in $(pwd), refusing to pass silently" >&2
+    exit 1
+fi
+
+changed=0
+# The menu title carries the version, so it cannot be hard-coded: it went stale at 0.2.
+TITLE="HERM OS"
+if [ -n "${HERM_VERSION:-}" ]; then
+    TITLE="HERM OS $HERM_VERSION"
+fi
+
+for f in "$ROOT"/isolinux/isolinux.cfg \
+         "$ROOT"/isolinux/live.cfg \
+         "$ROOT"/isolinux/install.cfg \
+         "$ROOT"/isolinux/menu.cfg \
+         "$ROOT"/boot/grub/grub.cfg \
+         "$ROOT"/boot/grub/config.cfg \
+         "$ROOT"/boot/grub/install_start.cfg \
+         "$ROOT"/boot/grub/install.cfg; do
+    [ -f "$f" ] || continue
+    before=$(cat "$f")
+    sed -i \
+        -e 's/menu label \^Live system/menu label ^HERM OS (live)/g' \
+        -e 's/menu label Live system/menu label HERM OS (live)/g' \
+        -e 's/menu label \^Install/menu label ^Install HERM OS/g' \
+        -e 's/menu title Boot menu/menu title HERM OS/g' \
+        -e 's/^menuentry "Live system/menuentry "HERM OS live/g' \
+        -e 's/^[[:space:]]*menuentry "Live system/[TAB]menuentry "HERM OS live/g' \
+        -e "s/^menu title .*/menu title $TITLE/g" \
+        -e "s/menuentry 'Start installer with speech synthesis'/menuentry 'Install HERM OS (speech synthesis)'/g" \
+        -e "s/menuentry 'Start installer'/menuentry 'Install HERM OS'/g" \
+        -e "s/menuentry 'Install'/menuentry 'Install HERM OS'/g" \
+        -e 's/menu label Start installer with \^speech synthesis/menu label Install HERM OS (speech synthesis)/g' \
+        -e 's/menu label Start \^installer/menu label Install HERM OS/g' \
+        "$f"
+    if [ "$before" != "$(cat "$f")" ]; then
+        changed=$((changed + 1))
+        echo "HERM: branded $f"
+    fi
+done
+
+if [ "$changed" -eq 0 ]; then
+    echo "HERM boot branding: nothing matched, the menu is still Debian-branded" >&2
+    exit 1
+fi
+
+# --- .disk/info -----------------------------------------------------------
+# Disk tools show this file as the name of the medium. It said "Debian GNU/Linux" on every
+# HERM image until now, which is the sort of thing a person sees before they boot.
+if [ -d "$ROOT/.disk" ] || [ -d .disk ]; then
+    DISK_DIR="$ROOT/.disk"
+    [ -d "$DISK_DIR" ] || DISK_DIR=.disk
+    printf 'HERM OS %s "%s" - amd64 LIVE/INSTALL Binary %s\n' \
+        "${HERM_VERSION:-0.5.0}" "${HERM_CODENAME:-fajr}" "$(date -u +%Y%m%d-%H:%M)" \
+        > "$DISK_DIR/info"
+    echo "HERM: .disk/info now names HERM OS"
+fi
+echo "HERM: branded $changed boot configuration file(s)"

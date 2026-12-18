@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=HERM AI
+Name[ar]=هرم
+GenericName=Local AI Workforce
+GenericName[ar]=فريق عمل ذكاء اصطناعي محلي
+Comment=Plan, staff, execute and verify work on your own machine
+Comment[ar]=خطط ونفّذ وتحقّق من العمل على جهازك
+Exec=/usr/local/bin/herm-gui
+Icon=/usr/share/pixmaps/herm/herm-logo-256.png
+Terminal=false
+Categories=Office;Utility;Development;
+Keywords=AI;agent;Arabic;local;
+StartupNotify=true

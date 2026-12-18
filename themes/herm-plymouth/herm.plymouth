@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=HERM
+Description=HERM OS boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/herm
+ScriptFile=/usr/share/plymouth/themes/herm/herm.script

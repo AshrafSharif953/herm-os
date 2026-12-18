@@ -1,0 +1,154 @@
+#!/bin/sh
+# HERM OS self-test.
+#
+# Runs once per boot, as root, after the graphical target. Its whole job is to
+# answer, from inside the running system, three questions a person would ask
+# before trusting the image:
+#
+#   1. did the desktop session actually come up?
+#   2. did HERM AI actually start, and does it answer on its port?
+#   3. does HERM AI actually do work on this image's own Python?
+#
+# Every answer is written to /dev/console, which the live system also copies to
+# the serial console, so the CI boot test quotes the system's own words instead
+# of assuming a boot "looked fine". The same lines go to
+# /var/log/herm-os-selftest.log.
+set -u
+
+OUT=/var/log/herm-os-selftest.log
+CONSOLE=/dev/console
+LIVE_USER="${HERM_LIVE_USER:-herm}"
+WORKSPACE="/home/$LIVE_USER/HERM"
+PORT="${HERM_PORT:-8765}"
+
+: >"$OUT" 2>/dev/null || OUT=/tmp/herm-os-selftest.log
+
+mark() {
+    printf 'HERM-OS-SELFTEST: %s\n' "$*" >>"$OUT" 2>/dev/null || true
+    printf 'HERM-OS-SELFTEST: %s\n' "$*" >"$CONSOLE" 2>/dev/null || true
+}
+
+as_user() {
+    # run one command as the live user, in their home, with their PATH
+    runuser -u "$LIVE_USER" -- env HOME="/home/$LIVE_USER" \
+        PATH="/usr/local/bin:/usr/bin:/bin" "$@" 2>&1
+}
+
+wait_for() { # wait_for <seconds> <command...>
+    limit="$1"; shift
+    waited=0
+    while [ "$waited" -lt "$limit" ]; do
+        if "$@" >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 5
+        waited=$((waited + 5))
+    done
+    return 1
+}
+
+desktop_up() {
+    pgrep -x xfce4-session >/dev/null 2>&1 && pgrep -x xfwm4 >/dev/null 2>&1
+}
+
+server_up() {
+    curl -sf --max-time 2 "http://127.0.0.1:$PORT/api/status" >/dev/null 2>&1
+}
+
+fail=0
+
+mark "start $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+
+# --- 1. identity of the running system -----------------------------------
+pretty=$(sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /etc/os-release 2>/dev/null)
+mark "os-release ${pretty:-unknown}"
+case "$pretty" in
+    "HERM OS"*) : ;;
+    *) mark "FAIL os-release does not name HERM OS"; fail=1 ;;
+esac
+mark "kernel $(uname -r)"
+
+# --- 2. desktop session --------------------------------------------------
+if wait_for 600 desktop_up; then
+    mark "desktop xfce4-session and xfwm4 are running"
+else
+    mark "FAIL the XFCE session did not start within 600s"
+    fail=1
+fi
+if systemctl is-active --quiet lightdm 2>/dev/null; then
+    mark "display-manager lightdm is active"
+else
+    mark "note lightdm is not active (the session may have been started directly)"
+fi
+
+# --- 3. HERM AI is installed and runs on this image's Python --------------
+if herm_version=$(as_user /usr/local/bin/herm --version); then
+    mark "app-version $(printf '%s' "$herm_version" | head -n1)"
+else
+    mark "FAIL HERM AI did not run"
+    fail=1
+fi
+
+doctor_first=$(as_user /usr/local/bin/herm doctor | head -n1)
+mark "app-doctor ${doctor_first:-no output}"
+
+# --- 4. HERM AI does real work, with no model and no network --------------
+# The sample is a real 320-row sales file shipped in the image. The rule engine
+# is what answers when no model is configured, so this runs even offline.
+mkdir -p "$WORKSPACE/examples" 2>/dev/null || true
+chown -R "$LIVE_USER:$LIVE_USER" "$WORKSPACE" 2>/dev/null || true
+if [ -f "$WORKSPACE/examples/sales.csv" ]; then
+    work_log=/tmp/herm-work.log
+    timeout 300 runuser -u "$LIVE_USER" -- env HOME="/home/$LIVE_USER" \
+        PATH="/usr/local/bin:/usr/bin:/bin" \
+        /usr/local/bin/herm run --workspace "$WORKSPACE" --yes \
+        "حلل ملف examples/sales.csv وقولي أعلى ٣ منتجات بالمبيعات واكتب تقرير" \
+        >"$work_log" 2>&1
+    work_rc=$?
+    # HERM exits 2 when its own lab review has notes about the answer. That is the
+    # application judging its rule-engine prose, not a failure to run, so the check
+    # below is on the work it did: rows parsed, numbers computed, report on disk.
+    mark "app-work exit=$work_rc on examples/sales.csv ($(wc -l <"$work_log") lines of output)"
+    if grep -q 'rows parsed' "$work_log" 2>/dev/null; then
+        mark "app-work $(grep -m1 'rows parsed' "$work_log" | sed 's/^[ -]*//' | cut -c1-120)"
+    else
+        mark "FAIL app-work did not report parsing the sample file"
+        fail=1
+    fi
+    if grep -q 'reports/.*\.md' "$work_log" 2>/dev/null; then
+        mark "app-work report written"
+    else
+        mark "note app-work did not name a written report"
+    fi
+    grep -m1 -E '^\| .*\|' "$work_log" 2>/dev/null | while read -r row; do
+        mark "app-work-table $(printf '%s' "$row" | cut -c1-120)"
+    done
+else
+    mark "note no sample at $WORKSPACE/examples/sales.csv, work check skipped"
+fi
+
+# --- 5. the chat window's server answers ---------------------------------
+if wait_for 420 server_up; then
+    code=$(curl -s -o /tmp/herm-status.json -w '%{http_code}' --max-time 5 \
+        "http://127.0.0.1:$PORT/api/status")
+    mark "app-server http $code on 127.0.0.1:$PORT/api/status"
+    mark "app-server-body $(head -c 200 /tmp/herm-status.json 2>/dev/null | tr -d '\n')"
+    if pgrep -f 'firefox.*127.0.0.1' >/dev/null 2>&1; then
+        mark "app-window firefox is showing the HERM chat"
+    else
+        mark "note firefox does not have the HERM chat open yet"
+    fi
+else
+    mark "FAIL the HERM server did not answer on 127.0.0.1:$PORT within 420s"
+    tail -n 10 "${HOME:-/home/$LIVE_USER}/.cache/herm-server.log" 2>/dev/null \
+        | while read -r line; do mark "app-server-log $(printf '%s' "$line" | cut -c1-160)"; done
+    fail=1
+fi
+
+# --- result ---------------------------------------------------------------
+if [ "$fail" -eq 0 ]; then
+    mark "PASS"
+else
+    mark "FAILED (see the lines marked FAIL above)"
+fi
+exit 0

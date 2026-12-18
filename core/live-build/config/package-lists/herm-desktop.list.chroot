@@ -1,0 +1,20 @@
+# HERM OS - desktop environment.
+# XFCE from Debian trixie. HERM OS does not ship its own desktop environment; it
+# configures and brands this one. See docs/ARCHITECTURE.md.
+task-xfce-desktop
+lightdm
+lightdm-gtk-greeter
+xfce4-whiskermenu-plugin
+xfce4-terminal
+xfce4-pulseaudio-plugin
+thunar
+mousepad
+ristretto
+evince
+file-roller
+galculator
+papirus-icon-theme
+network-manager-gnome
+gnome-keyring
+plymouth
+plymouth-themes

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=HERM AI
+Comment=Start HERM AI with the session: the local server and its chat window
+Exec=/usr/local/bin/herm-gui
+Icon=/usr/share/pixmaps/herm/herm-logo-256.png
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=6
+OnlyShowIn=XFCE;

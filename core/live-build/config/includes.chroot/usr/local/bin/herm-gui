@@ -1,0 +1,37 @@
+#!/bin/sh
+# Open HERM AI as a desktop application.
+#
+# Starts the local server if it is not already running (127.0.0.1 only: the
+# application has no network exposure) and opens its chat window in the browser
+# that ships with the image. Everything runs as the logged-in user, in their own
+# workspace, with their own ~/.herm data directory.
+set -u
+
+PORT="${HERM_PORT:-8765}"
+URL="http://127.0.0.1:${PORT}/"
+WORKSPACE="${HERM_WORKSPACE:-$HOME/HERM}"
+LOG="${XDG_CACHE_HOME:-$HOME/.cache}/herm-server.log"
+
+mkdir -p "$WORKSPACE" "${LOG%/*}" 2>/dev/null || true
+
+if ! curl -sf --max-time 2 "${URL}api/status" >/dev/null 2>&1; then
+    # No server yet: start one, detached from this launcher.
+    PYTHONPATH=/opt/herm PYTHONDONTWRITEBYTECODE=1 \
+        setsid python3 -m herm --workspace "$WORKSPACE" serve --host 127.0.0.1 --port "$PORT" \
+        >>"$LOG" 2>&1 &
+    # Wait for it to answer, but never block the window for more than 30s.
+    i=0
+    while [ "$i" -lt 60 ]; do
+        curl -sf --max-time 1 "${URL}api/status" >/dev/null 2>&1 && break
+        i=$((i + 1))
+        sleep 0.5
+    done
+fi
+
+if command -v firefox-esr >/dev/null 2>&1; then
+    exec firefox-esr --new-window "$URL"
+elif command -v firefox >/dev/null 2>&1; then
+    exec firefox --new-window "$URL"
+else
+    exec xdg-open "$URL"
+fi

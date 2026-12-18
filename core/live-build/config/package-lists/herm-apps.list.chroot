@@ -1,0 +1,15 @@
+# HERM OS - the applications the image ships.
+#
+# firefox-esr is the window HERM AI opens its chat in (it is also the system
+# browser), so it is part of the product, not an extra.
+firefox-esr
+python3
+# Readers HERM AI uses on real files. The app runs without them (it says what it
+# cannot read), but a distribution that cannot open a .docx is not doing its job.
+# python3-pdfplumber is NOT in Debian 13, so PDF reading is the one reader this
+# image does not have; see docs/FEATURE-MATRIX.md.
+python3-openpyxl
+python3-docx
+python3-pil
+sqlite3
+jq

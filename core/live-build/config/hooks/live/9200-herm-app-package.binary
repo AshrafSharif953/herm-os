@@ -1,0 +1,25 @@
+#!/bin/sh
+# HERM OS - put the application package on the ISO.
+#
+# The live image gets HERM by staging the files. An installed system is built from
+# packages by debian-installer, so the same tree is also shipped as a .deb at the root
+# of the ISO, where the installer's last step installs it into the target. Without this,
+# installing HERM OS produced a desktop with no HERM on it.
+set -eu
+
+if [ -d binary ]; then
+    ROOT=binary
+else
+    ROOT=.
+fi
+
+HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
+REPO="${HERM_REPO:-$(cd "$HOOK_DIR/../../../.." && pwd)}"
+
+pkg=$(ls "$REPO"/dist/herm-ai_*_all.deb 2>/dev/null | head -n1 || true)
+if [ -z "$pkg" ]; then
+    echo "HERM app package: no dist/herm-ai_*_all.deb, the installer would produce a system without HERM" >&2
+    exit 1
+fi
+cp -f "$pkg" "$ROOT/$(basename "$pkg")"
+echo "HERM: shipped $(basename "$pkg") at the root of the ISO"

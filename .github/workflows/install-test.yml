@@ -1,0 +1,57 @@
+name: Install test
+
+# Installs HERM OS to a virtual disk with the unattended profile, boots the disk, and
+# checks that what the installer produced is HERM OS: the desktop comes up and HERM AI
+# is installed and answering on the installed system, not only on the live image.
+#
+# It runs on demand because it takes about two hours in an emulated runner (GitHub's
+# runners have no /dev/kvm). Start it with:  gh workflow run install-test.yml
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install to a disk, then boot the disk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch the ISO under test
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download nightly --pattern '*.iso' --dir dist
+          gh release download nightly --pattern 'SHA256SUMS' --dir dist || true
+          ls -l dist/
+          if [ -f dist/SHA256SUMS ]; then ( cd dist && sha256sum -c SHA256SUMS ); fi
+
+      - name: Install QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils
+          qemu-system-x86_64 --version
+          if [ -w /dev/kvm ]; then echo "kvm: available"; else echo "kvm: not available, the guest will be emulated"; fi
+
+      - name: Install, then boot what was installed
+        run: |
+          iso=$(ls dist/*.iso | head -n1)
+          echo "ISO: $iso"
+          bash scripts/ci-install-test.sh "$iso" dist/install-evidence
+
+      - name: Upload install evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: herm-os-install-evidence
+          path: dist/install-evidence/
+          if-no-files-found: warn
+          retention-days: 14

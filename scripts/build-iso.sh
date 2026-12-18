@@ -27,6 +27,9 @@ rm -rf build dist
 mkdir -p build dist
 cp -a core/live-build/auto core/live-build/config build/
 bash scripts/stage-branding.sh build
+# Package the same tree, so an installed system gets HERM from a package rather than
+# only the live image getting it from the squashfs.
+bash scripts/make-herm-deb.sh build dist
 
 (
     cd build
@@ -88,6 +91,7 @@ if [ "$iso_size" -ge 2147483648 ]; then
     echo "asset limit. Trim core/live-build/config/package-lists/ and rebuild."
     exit 1
 fi
+ls -l dist/herm-ai_*_all.deb 2>/dev/null || { echo "BUILD FAILED: no herm-ai package was produced"; exit 1; }
 echo "== ISO: dist/$iso_name ($(numfmt --to=iec "$iso_size"))"
 
 # ---- branding and installer ------------------------------------------------

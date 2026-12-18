@@ -95,12 +95,33 @@ chmod 0755 "$INC/opt/herm/herm" 2>/dev/null || true
 
 # A workspace the live user starts with: one real sample file to try the app on.
 cp -a "$HERM_SRC/examples/sales.csv" "$INC/etc/skel/HERM/examples/sales.csv"
+cp -a "$SRC/examples/herm-os-sample.pdf" "$INC/etc/skel/HERM/examples/herm-os-sample.pdf"
 cat > "$INC/etc/skel/HERM/README.txt" <<'WSREADME'
 هذا مجلد عمل هرم. الملفات هنا هي الحدود التي يعمل داخلها.
 جرّب: حلل ملف examples/sales.csv وقولي أعلى ٣ منتجات بالمبيعات واكتب تقرير
 
 This is HERM's workspace. Files here are the boundary HERM may touch.
 WSREADME
+
+# ---- applications that ship with the system --------------------------------
+mkdir -p "$INC/usr/share/herm/store" "$INC/usr/local/libexec" "$INC/usr/lib/systemd/system" \
+         "$INC/var/lib/herm-os" "$INC/var/log/herm-os"
+
+install -m 0755 "$SRC/app-store/herm-store.py" "$INC/usr/local/bin/herm-store"
+install -m 0755 "$SRC/app-store/herm-store-helper" "$INC/usr/local/libexec/herm-store-helper"
+install -m 0644 "$SRC/app-store/herm-store.desktop" "$INC/usr/share/applications/herm-store.desktop"
+install -m 0644 "$SRC/app-store/catalog.json" "$INC/usr/share/herm/store/catalog.json"
+
+install -m 0755 "$SRC/cybersecurity/herm-security/herm-security.py" "$INC/usr/local/bin/herm-security"
+install -m 0755 "$SRC/cybersecurity/herm-security/herm-security-helper" "$INC/usr/local/libexec/herm-security-helper"
+install -m 0644 "$SRC/cybersecurity/herm-security/herm-security.desktop" "$INC/usr/share/applications/herm-security.desktop"
+install -m 0755 "$SRC/cybersecurity/herm-security-check/herm-security-check" "$INC/usr/local/bin/herm-security-check"
+install -m 0644 "$SRC/cybersecurity/herm-security-check/herm-security-check.desktop" "$INC/usr/share/applications/herm-security-check.desktop"
+
+# Self-healing: the pass, its service, and the timer that runs it.
+install -m 0755 "$SRC/self-healing/herm-os-heal" "$INC/usr/local/bin/herm-os-heal"
+install -m 0644 "$SRC/self-healing/herm-os-heal.service" "$INC/usr/lib/systemd/system/herm-os-heal.service"
+install -m 0644 "$SRC/self-healing/herm-os-heal.timer" "$INC/usr/lib/systemd/system/herm-os-heal.timer"
 
 # ---- desktop integration ---------------------------------------------------
 install -m 0755 "$SRC/desktop/herm-set-wallpaper" "$INC/usr/local/bin/herm-set-wallpaper"

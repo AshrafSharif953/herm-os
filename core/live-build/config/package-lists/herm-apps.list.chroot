@@ -16,3 +16,11 @@ jq
 # xdotool lets the system's own self-test bring the HERM window to the front, so the
 # desktop a person sees (and the screenshot CI takes) has the chat on it.
 xdotool
+# The store and the security centre are GTK 3 applications written for this system.
+python3-gi
+gir1.2-gtk-3.0
+# PDF reading: Debian 13 has no python3-pdfplumber, so the build installs it with pip
+# into the system interpreter (see the branding hook). poppler-utils is the second,
+# independent path: pdftotext, which the self-test also proves.
+python3-pip
+poppler-utils

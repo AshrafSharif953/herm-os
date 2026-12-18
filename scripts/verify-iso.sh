@@ -121,6 +121,26 @@ has_package python3-docx
 has_package python3-pil
 
 # --- documentation travels with the image ----------------------------------
+# --- the subsystems this release claims -------------------------------------
+has_file usr/local/bin/herm-store
+has_file usr/local/libexec/herm-store-helper
+has_file usr/share/herm/store/catalog.json
+has_file usr/share/applications/herm-store.desktop
+has_text usr/share/herm/store/catalog.json 'python3-'
+has_file usr/local/bin/herm-security
+has_file usr/local/libexec/herm-security-helper
+has_file usr/share/applications/herm-security.desktop
+has_file usr/local/bin/herm-security-check
+has_file usr/local/bin/herm-os-heal
+has_file usr/lib/systemd/system/herm-os-heal.service
+has_file usr/lib/systemd/system/herm-os-heal.timer
+has_file etc/systemd/system/timers.target.wants/herm-os-heal.timer
+has_file etc/skel/HERM/examples/herm-os-sample.pdf
+has_package poppler-utils
+has_package python3-gi
+has_package python3-pip
+has_package xdotool
+
 has_file usr/share/herm-os/docs/STATUS.md
 has_file usr/share/herm-os/docs/FEATURE-MATRIX.md
 

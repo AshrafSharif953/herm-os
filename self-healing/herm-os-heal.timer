@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the HERM OS self-healing pass every five minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Unit=herm-os-heal.service
+
+[Install]
+WantedBy=timers.target

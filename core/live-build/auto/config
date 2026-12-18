@@ -38,5 +38,5 @@ lb config noauto \
 	--iso-preparer "HERM OS build system" \
 	--iso-publisher "HERM OS, https://github.com/AshrafSharif953/herm-os" \
 	--iso-volume "HERM_OS" \
-	--bootappend-live "boot=live components splash plymouth.ignore-serial-consoles console=tty0 console=ttyS0,115200 username=herm hostname=herm locales=ar_EG.UTF-8,en_US.UTF-8 keyboard-layouts=eg,us keyboard-model=pc105 keyboard-options=grp:alt_shift_toggle timezone=Africa/Cairo" \
+	--bootappend-live "boot=live components splash plymouth.ignore-serial-consoles console=tty0 console=ttyS0,115200 username=herm hostname=herm user-fullname=HERM-OS locales=ar_EG.UTF-8,en_US.UTF-8 keyboard-layouts=eg,us keyboard-model=pc105 keyboard-options=grp:alt_shift_toggle timezone=Africa/Cairo" \
 	"$@"

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=HERM Security Check
+Name[ar]=فحص أمان هرم
+Comment=Read-only security report for this system
+Comment[ar]=تقرير أمان للقراءة فقط عن حالة النظام
+Exec=xfce4-terminal -e "herm-security-check"
+Icon=security-high
+Terminal=false
+Categories=System;Security;
+Keywords=security;firewall;apparmor;

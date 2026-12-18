@@ -1,0 +1,10 @@
+[Unit]
+Description=HERM OS self-healing pass
+Documentation=https://github.com/AshrafSharif953/herm-os/blob/main/docs/FEATURE-MATRIX.md
+After=graphical.target network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/herm-os-heal --once
+Nice=10
+IOSchedulingClass=idle

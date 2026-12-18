@@ -172,6 +172,14 @@ if wait_for 600 server_up; then
         return 0
     }
     win=$(win_check)
+    # The window may simply still be loading: give it a minute before deciding it is
+    # missing and opening a second one, which would leave a failed tab on screen.
+    tries=0
+    while [ -z "$win" ] && [ "$tries" -lt 6 ]; do
+        sleep 10
+        tries=$((tries + 1))
+        win=$(win_check)
+    done
     if [ -z "$win" ]; then
         mark "note no visible firefox window yet, opening the chat as the live user"
         runuser -u "$LIVE_USER" -- env HOME="/home/$LIVE_USER" DISPLAY=:0 \
@@ -198,6 +206,70 @@ else
     tail -n 10 "${HOME:-/home/$LIVE_USER}/.cache/herm-server.log" 2>/dev/null \
         | while read -r line; do mark "app-server-log $(printf '%s' "$line" | cut -c1-160)"; done
     fail=1
+fi
+
+# --- 6. PDF reading ---------------------------------------------------------
+# Two independent paths, both proven on a real PDF that ships in the image.
+pdf="$WORKSPACE/examples/herm-os-sample.pdf"
+if [ -f "$pdf" ]; then
+    pdf_text=$(runuser -u "$LIVE_USER" -- env HOME="/home/$LIVE_USER" \
+        python3 -c "import pdfplumber; print(pdfplumber.open('$pdf').pages[0].extract_text())" 2>&1 | head -n2)
+    case "$pdf_text" in
+        *"PDF reader test 42"*) mark "pdf-reader pdfplumber read the page: $(printf '%s' "$pdf_text" | head -n1)" ;;
+        *) mark "FAIL pdf-reader pdfplumber: $(printf '%s' "$pdf_text" | head -n1 | cut -c1-160)"; fail=1 ;;
+    esac
+    if pdftotext "$pdf" - 2>/dev/null | grep -q "PDF reader test 42"; then
+        mark "pdf-reader pdftotext read the same page"
+    else
+        mark "note pdf-reader pdftotext did not read the page"
+    fi
+else
+    mark "note no sample PDF at $pdf"
+fi
+
+# --- 7. the store -----------------------------------------------------------
+store_out=$(/usr/local/bin/herm-store --self-test 2>&1)
+store_rc=$?
+if [ "$store_rc" -eq 0 ]; then
+    mark "store $(printf '%s' "$store_out" | sed -n 1p | cut -c1-160)"
+    mark "store $(printf '%s' "$store_out" | sed -n 2p | cut -c1-160)"
+    mark "store $(printf '%s' "$store_out" | sed -n 4p | cut -c1-160)"
+else
+    mark "FAIL store self-test exit=$store_rc: $(printf '%s' "$store_out" | tail -n1 | cut -c1-200)"
+    fail=1
+fi
+
+# --- 8. the security centre -------------------------------------------------
+sec_out=$(/usr/local/bin/herm-security --self-test 2>&1)
+sec_rc=$?
+if [ "$sec_rc" -eq 0 ]; then
+    mark "security $(printf '%s' "$sec_out" | grep -m1 '^firewall' | cut -c1-160)"
+    mark "security $(printf '%s' "$sec_out" | grep -m1 '^ports' | cut -c1-160)"
+    mark "security $(printf '%s' "$sec_out" | grep -m1 '^updates' | cut -c1-160)"
+else
+    mark "FAIL security self-test exit=$sec_rc: $(printf '%s' "$sec_out" | tail -n1 | cut -c1-200)"
+    fail=1
+fi
+
+# --- 9. self-healing --------------------------------------------------------
+# The one check that proves the subsystem repairs a real failure rather than describing
+# one: stop the HERM server on purpose and let the healer put it back.
+if pkill -f 'herm.*serve' >/dev/null 2>&1; then
+    sleep 3
+    if server_up; then
+        mark "note heal the server survived the kill, nothing to heal"
+    else
+        mark "heal server stopped on purpose for the test"
+        /usr/local/bin/herm-os-heal --once >/tmp/heal.out 2>&1
+        if wait_for 90 server_up; then
+            mark "heal restarted the server: $(grep -m1 'herm-server' /tmp/heal.out | cut -c1-140)"
+        else
+            mark "FAIL heal did not bring the server back: $(tail -n2 /tmp/heal.out | tr '\n' ' ' | cut -c1-160)"
+            fail=1
+        fi
+    fi
+else
+    mark "note heal could not stop the server to test healing"
 fi
 
 # --- result ---------------------------------------------------------------

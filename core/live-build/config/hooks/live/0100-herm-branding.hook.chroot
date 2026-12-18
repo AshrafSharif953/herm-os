@@ -92,9 +92,41 @@ else
     exit 1
 fi
 
+# --- PDF reading -----------------------------------------------------------
+# Debian 13 packages no python3-pdfplumber, and HERM AI's PDF reader needs it. pip is
+# the only route inside Debian's own archive, so it is used here, at build time, into
+# the system interpreter. The result is checked immediately: a silent failure here would
+# mean an image that cannot open a PDF.
+if command -v pip3 >/dev/null 2>&1; then
+    if pip3 install --break-system-packages --no-cache-dir --quiet pdfplumber pypdf >/tmp/pip-pdf.log 2>&1; then
+        echo "HERM: pdfplumber installed with pip"
+    else
+        echo "HERM: pip could not install pdfplumber, see /tmp/pip-pdf.log"
+        tail -n 5 /tmp/pip-pdf.log || true
+    fi
+else
+    echo "HERM: pip3 is missing, PDF reading will not be available"
+fi
+if python3 -c 'import pdfplumber' 2>/dev/null; then
+    echo "HERM: python3 can import pdfplumber ($(python3 -c 'import pdfplumber;print(pdfplumber.__version__)'))"
+else
+    echo "HERM: python3 cannot import pdfplumber"
+fi
+
+# --- self-healing runs on a timer -----------------------------------------
+if [ -f /usr/lib/systemd/system/herm-os-heal.timer ]; then
+    mkdir -p /etc/systemd/system/timers.target.wants
+    ln -sf /usr/lib/systemd/system/herm-os-heal.timer \
+        /etc/systemd/system/timers.target.wants/herm-os-heal.timer
+    echo "HERM: herm-os-heal.timer enabled"
+fi
+
 # --- permissions ---------------------------------------------------------
 chmod 0755 /usr/local/bin/herm /usr/local/bin/herm-gui /usr/local/bin/herm-os-selftest \
-    /usr/local/bin/herm-set-wallpaper 2>/dev/null || true
+    /usr/local/bin/herm-set-wallpaper /usr/local/bin/herm-os-heal \
+    /usr/local/bin/herm-store /usr/local/bin/herm-security /usr/local/bin/herm-security-check \
+    /usr/local/libexec/herm-store-helper /usr/local/libexec/herm-security-helper 2>/dev/null || true
+chmod 0755 /usr/share/herm/store 2>/dev/null || true
 mkdir -p /var/lib/herm
 chmod 0755 /var/lib/herm
 chown -R root:root /opt/herm /usr/share/backgrounds/herm /usr/share/pixmaps/herm \

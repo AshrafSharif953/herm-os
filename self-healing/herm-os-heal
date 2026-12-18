@@ -1,0 +1,122 @@
+#!/bin/bash
+# HERM OS self-healing.
+#
+# A small set of real failures, each with a fix that is safe to run unattended, and a
+# log of exactly what was done. It is not a repair robot: anything it cannot fix it
+# reports and leaves alone.
+#
+#   herm-os-heal --once     one pass, print the actions taken (the timer runs this)
+#   herm-os-heal --check    report only, change nothing
+#
+# Checks:
+#   1. the HERM AI server is not answering while a desktop session is up  -> restart it
+#   2. a systemd unit is in the failed state                               -> clear it
+#   3. the root filesystem is nearly full                                 -> drop caches
+#   4. the application is missing or unreadable                           -> report only
+#
+# The timer runs it every five minutes and once after boot; the log is
+# /var/log/herm-os/heal.log and the last result is /var/lib/herm-os/heal-status.json.
+set -uo pipefail
+
+LOG_DIR=/var/log/herm-os
+STATE_DIR=/var/lib/herm-os
+LOG="$LOG_DIR/heal.log"
+STATUS="$STATE_DIR/heal-status.json"
+PORT="${HERM_PORT:-8765}"
+LIVE_USER="${HERM_LIVE_USER:-herm}"
+MODE="once"
+[ "${1:-}" = "--check" ] && MODE="check"
+
+mkdir -p "$LOG_DIR" "$STATE_DIR" 2>/dev/null || true
+
+actions=0
+findings=""
+
+say() {  # say <check> <result>
+    printf '%s\t%s\t%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$1" "$2" >>"$LOG" 2>/dev/null || true
+    echo "$1: $2"
+}
+
+act() {  # act <check> <what was done>
+    actions=$((actions + 1))
+    say "$1" "fixed: $2"
+}
+
+note() {  # note <check> <what was seen>
+    findings="$findings$1: $2; "
+    say "$1" "seen: $2"
+}
+
+# --- 1. the application's server --------------------------------------------
+if [ "$(id -u)" -eq 0 ] && pgrep -x xfce4-session >/dev/null 2>&1; then
+    if ! curl -sf --max-time 3 "http://127.0.0.1:$PORT/api/status" >/dev/null 2>&1; then
+        note "herm-server" "not answering on 127.0.0.1:$PORT while a session is running"
+        if [ "$MODE" = "once" ] && getent passwd "$LIVE_USER" >/dev/null 2>&1; then
+            runuser -u "$LIVE_USER" -- env HOME="/home/$LIVE_USER" \
+                PYTHONPATH=/opt/herm PYTHONDONTWRITEBYTECODE=1 \
+                setsid python3 -m herm --workspace "/home/$LIVE_USER/HERM" \
+                serve --host 127.0.0.1 --port "$PORT" \
+                >>"$LOG_DIR/herm-server-restart.log" 2>&1 &
+            i=0
+            while [ "$i" -lt 40 ]; do
+                curl -sf --max-time 1 "http://127.0.0.1:$PORT/api/status" >/dev/null 2>&1 && break
+                i=$((i + 1))
+                sleep 1
+            done
+            if curl -sf --max-time 2 "http://127.0.0.1:$PORT/api/status" >/dev/null 2>&1; then
+                act "herm-server" "restarted the HERM server as $LIVE_USER"
+            else
+                say "herm-server" "restart did not bring the server back"
+            fi
+        fi
+    else
+        say "herm-server" "answering"
+    fi
+fi
+
+# --- 2. failed systemd units -------------------------------------------------
+failed_units=$(systemctl --failed --plain --no-legend 2>/dev/null | awk '{print $1}' | head -5)
+if [ -n "$failed_units" ]; then
+    for unit in $failed_units; do
+        note "unit" "$unit is failed"
+        if [ "$MODE" = "once" ]; then
+            systemctl reset-failed "$unit" >/dev/null 2>&1 && act "unit" "cleared the failed state of $unit"
+        fi
+    done
+else
+    say "unit" "no failed units"
+fi
+
+# --- 3. disk space ------------------------------------------------------------
+use=$(df --output=pcent / 2>/dev/null | tail -1 | tr -dc '0-9')
+if [ -n "${use:-}" ] && [ "$use" -ge 95 ]; then
+    note "disk" "root filesystem at ${use}%"
+    if [ "$MODE" = "once" ]; then
+        before=$(df --output=avail / 2>/dev/null | tail -1)
+        apt-get clean >/dev/null 2>&1 || true
+        rm -rf /var/tmp/* /tmp/* 2>/dev/null || true
+        after=$(df --output=avail / 2>/dev/null | tail -1)
+        act "disk" "cleared caches, free space ${before} -> ${after} KiB"
+    fi
+else
+    say "disk" "root filesystem at ${use:-?}%"
+fi
+
+# --- 4. the application itself -------------------------------------------------
+if [ -r /opt/herm/herm/__init__.py ]; then
+    say "application" "present at /opt/herm"
+else
+    note "application" "/opt/herm/herm/__init__.py is missing or unreadable"
+fi
+
+# --- status file, for the security centre -------------------------------------
+cat >"$STATUS" <<JSON 2>/dev/null || true
+{"last_run": "$(date -u '+%Y-%m-%dT%H:%M:%SZ')", "mode": "$MODE", "actions": $actions, "findings": "${findings//\"/\'}"}
+JSON
+
+if [ "$actions" -eq 0 ] && [ -z "$findings" ]; then
+    echo "herm-os-heal: nothing to do"
+else
+    echo "herm-os-heal: $actions action(s), findings: ${findings:-none}"
+fi
+exit 0

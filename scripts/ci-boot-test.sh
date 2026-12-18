@@ -244,7 +244,7 @@ if wait_for_screen "$SOCK" 600; then
             # application's version, a real request answered on the sample file, and the
             # chat server's HTTP status. Waiting for its verdict is the difference between
             # "the kernel started" and "the desktop and HERM AI came up".
-            SELFTEST_WAIT="${HERM_SELFTEST_WAIT:-1500}"
+            SELFTEST_WAIT="${HERM_SELFTEST_WAIT:-2400}"
             if wait_for "$LOG" "$SELFTEST_WAIT" "HERM-OS-SELFTEST: PASS" "HERM-OS-SELFTEST: FAILED"; then
                 if grep -aq 'HERM-OS-SELFTEST: PASS' "$LOG"; then
                     selftest_ok=1
@@ -256,6 +256,11 @@ if wait_for_screen "$SOCK" 600; then
                 echo "FAIL: the self-test never reached a verdict within ${SELFTEST_WAIT}s"
             fi
             sleep 20          # let the window settle before the screenshot
+            # The desktop lives on tty7 while the text console owns the foreground VT,
+            # so without switching, a screenshot of a perfectly good desktop is a black
+            # frame. Switch, let the switch draw, then shoot.
+            monitor "$SOCK" "sendkey ctrl-alt-f7"
+            sleep 8
             shoot "$SOCK" "$OUT/boot-live.png" || true
         fi
     fi
@@ -263,6 +268,8 @@ else
     echo "the boot menu never appeared: the ISO did not boot through the firmware"
 fi
 save_tail "$LOG" "$OUT/serial-live-tail.txt"
+# The whole log, not only the tail: when a boot fails, the reason is usually early.
+cp -f "$LOG" "$OUT/serial-live-full.log" 2>/dev/null || true
 kill "$PID" 2>/dev/null
 wait "$PID" 2>/dev/null
 

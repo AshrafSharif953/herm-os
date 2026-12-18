@@ -2,6 +2,7 @@
 # Kept deliberately small: every name here is a Debian 13 (trixie) package that
 # exists in the archive, so a build cannot fail on a package that was guessed.
 apt-utils
+adduser
 ca-certificates
 console-setup
 curl
@@ -15,6 +16,10 @@ pkexec
 sudo
 tzdata
 ufw
+# Debian's live-config creates the live user with user-setup. With
+# --apt-recommends false it is not pulled in as a recommendation, and without it the
+# image boots to a login screen with no live user to log in as.
+user-setup
 vim-tiny
 xdg-user-dirs
 xdg-utils

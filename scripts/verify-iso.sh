@@ -103,6 +103,11 @@ has_file usr/bin/xfce4-session
 has_file usr/bin/firefox-esr
 has_file usr/bin/python3
 has_package python3
+has_package live-config
+has_package live-config-systemd
+has_package user-setup
+has_file etc/lightdm/lightdm.conf.d/60-herm-autologin.conf
+has_text etc/lightdm/lightdm.conf.d/60-herm-autologin.conf 'autologin-user=herm'
 has_package python3-openpyxl
 has_package python3-docx
 has_package python3-pil

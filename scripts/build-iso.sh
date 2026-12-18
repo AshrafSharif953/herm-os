@@ -59,13 +59,18 @@ else
     echo "BUILD FAILED: herm doctor failed inside the image"; cat dist/doctor-in-chroot.txt; exit 1
 fi
 # The suite is evidence, not a gate: a test that fails on Debian's Python is a fact
-# to report about the application, not a reason to withhold a bootable image.
+# to report about the application, not a reason to withhold a bootable image. It is run
+# under a timeout because one of HERM's own tests starts the web server and waits for a
+# client, which never comes inside a chroot: without the timeout the build would hang
+# instead of recording that fact.
 echo "== unit tests: HERM AI suite inside the built chroot (reported, not gating)"
-if chroot build/chroot /bin/sh -c 'cd /opt/herm && PYTHONPATH=/opt/herm python3 -m unittest discover -s tests -t .' \
+if timeout 900 chroot build/chroot /bin/sh -c 'cd /opt/herm && PYTHONPATH=/opt/herm python3 -m unittest discover -s tests -t .' \
         >dist/unit-tests-in-chroot.txt 2>&1; then
     echo "   unit tests: PASS ($(grep -Eo 'Ran [0-9]+ tests' dist/unit-tests-in-chroot.txt | head -n1))"
 else
-    echo "   unit tests: FAIL or incomplete, see dist/unit-tests-in-chroot.txt"
+    rc=$?
+    echo "   unit tests: did not complete (exit $rc), see dist/unit-tests-in-chroot.txt"
+    echo "   tests seen before it stopped: $(grep -cE '^\.+$|^ok$|^ok ' dist/unit-tests-in-chroot.txt || echo 0) progress line(s)"
 fi
 tail -n 3 dist/unit-tests-in-chroot.txt | sed 's/^/   /'
 umount build/chroot/proc 2>/dev/null || true

@@ -50,6 +50,7 @@ for f in "$ROOT"/isolinux/isolinux.cfg \
         -e "s/menuentry 'Install'/menuentry 'Install HERM OS'/g" \
         -e 's/menu label Start installer with \^speech synthesis/menu label Install HERM OS (speech synthesis)/g' \
         -e 's/menu label Start \^installer/menu label Install HERM OS/g' \
+        -e 's/Debian GNU\/Linux/HERM OS/g' \
         "$f"
     if [ "$before" != "$(cat "$f")" ]; then
         changed=$((changed + 1))
@@ -74,3 +75,47 @@ if [ -d "$ROOT/.disk" ] || [ -d .disk ]; then
     echo "HERM: .disk/info now names HERM OS"
 fi
 echo "HERM: branded $changed boot configuration file(s)"
+
+# --- the image behind the boot menu -------------------------------------
+# Debian's live images draw their own header on the menu: the distribution name, the
+# build date and the versions of the live tools. That header is the picture behind the
+# menu, so replacing the picture is what makes the first screen a person sees say HERM
+# OS. Keeping Debian's picture and editing text around it left "Debian GNU/Linux" as
+# the title of a HERM OS disc.
+HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
+REPO="${HERM_REPO:-$(cd "$HOOK_DIR/../../../.." && pwd)}"
+
+splash_replaced=0
+if [ -f "$ROOT/isolinux/splash.png" ]; then
+    if [ -f "$REPO/themes/herm-boot/splash.png" ]; then
+        cp -f "$REPO/themes/herm-boot/splash.png" "$ROOT/isolinux/splash.png"
+        splash_replaced=1
+        echo "HERM: replaced the isolinux boot menu background"
+    else
+        echo "HERM boot branding: themes/herm-boot/splash.png is missing" >&2
+        exit 1
+    fi
+fi
+if [ -d "$ROOT/boot/grub" ] && [ -f "$REPO/themes/herm-boot/grub-splash.png" ]; then
+    for g in "$ROOT"/boot/grub/splash.png "$ROOT"/boot/grub/*.png; do
+        [ -f "$g" ] || continue
+        case "$g" in
+            *grub-splash.png) continue ;;
+        esac
+        cp -f "$REPO/themes/herm-boot/grub-splash.png" "$g"
+        echo "HERM: replaced the GRUB background $g"
+        splash_replaced=1
+    done
+fi
+
+# --- nothing Debian-branded may survive in the boot menus ----------------
+# A build that still calls itself Debian on its first screen fails here instead of
+# shipping, because this is exactly the kind of thing nobody notices until a person
+# points at it.
+leftover=$(grep -rl 'Debian GNU/Linux' "$ROOT/isolinux" "$ROOT/boot/grub" 2>/dev/null | grep -v '\.png$' || true)
+if [ -n "$leftover" ]; then
+    echo "HERM boot branding: these files still say Debian GNU/Linux:" >&2
+    echo "$leftover" >&2
+    exit 1
+fi
+echo "HERM: no Debian-branded menu text left (splash replaced: $splash_replaced)"

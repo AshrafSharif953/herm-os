@@ -108,31 +108,66 @@ def wallpaper():
     w, h = 2560, 1440
     img = gradient(w, h)
 
-    ghost = mark(1500, background=None, border=False).point(lambda v: int(v * 0.10))
-    img.paste(ghost, (int(w * 0.58), int(h * 0.16)), ghost)
-    img = add_light(img, int(w * 0.86), int(h * 0.10), int(w * 0.55), GOLD_BRIGHT, 0.18)
-    img = add_light(img, int(w * 0.06), int(h * 0.98), int(w * 0.42), (26, 104, 124), 0.12)
+    # A faint mark in the bottom-right corner: presence, not a floating element a
+    # person could mistake for a broken icon. The top-left stays empty because that
+    # is where the desktop puts its icons.
+    ghost = mark(1100, background=None, border=False).point(lambda v: int(v * 0.09))
+    img.paste(ghost, (int(w * 0.66), int(h * 0.52)), ghost)
+    img = add_light(img, int(w * 0.88), int(h * 0.12), int(w * 0.55), GOLD_BRIGHT, 0.16)
+    img = add_light(img, int(w * 0.04), int(h * 0.98), int(w * 0.40), (26, 104, 124), 0.10)
 
+    # Lockup on the right half, clear of the icons.
+    x = int(w * 0.50)
+    y = int(h * 0.44)
     d = ImageDraw.Draw(img)
-    x = int(w * 0.09)
-    y = int(h * 0.36)
-    logo_px = int(w * 0.075)
-    logo = mark(logo_px, background=INK, border=True)
-    img.paste(logo, (x, y), logo)
-
-    d = ImageDraw.Draw(img)
-    d.text((x, y + logo_px + 46), "HERM OS", font=font(LATIN_BOLD, 118), fill=TEXT)
-    d.text((x + 4, y + logo_px + 190),
-           "Local AI operating system  ·  Debian 13 base",
-           font=font(LATIN_REG, 40), fill=GOLD)
+    d.line([(x, y - 34), (x + int(w * 0.20), y - 34)], fill=GOLD_DIM, width=3)
+    d.text((x, y), "HERM OS", font=font(LATIN_BOLD, 132), fill=TEXT)
+    d.text((x + 4, y + 160), "Local AI operating system",
+           font=font(LATIN_REG, 44), fill=GOLD)
     if features.check("raqm"):
-        d.text((x + 2, y + logo_px + 258),
-               "نظام تشغيل بالذكاء الاصطناعي، على جهازك",
-               font=font(AR_BOLD, 54), fill=TEXT_DIM, direction="rtl", language="ar")
-    d.line([(x, y - 40), (x + int(w * 0.34), y - 40)], fill=GOLD_DIM, width=3)
+        d.text((x + 2, y + 232), "نظام تشغيل بالذكاء الاصطناعي، على جهازك",
+               font=font(AR_BOLD, 56), fill=TEXT_DIM, direction="rtl", language="ar")
 
     img.save(os.path.join(HERE, "herm-wallpaper", "herm-wallpaper-2560x1440.png"), optimize=True)
     print("wallpaper: 2560x1440")
+
+
+def boot_splash():
+    """The image behind the boot menu.
+
+    Debian's live images draw their own header there, including the distribution
+    name and the build date; replacing the image is what makes the first screen a
+    person sees say HERM OS instead of Debian.
+    """
+    w, h = 640, 480
+    img = Image.new("RGB", (w, h), BG_TOP)
+    d = ImageDraw.Draw(img)
+    for yy in range(h):
+        t = yy / (h - 1)
+        d.line([(0, yy), (w, yy)],
+               fill=tuple(int(BG_TOP[i] + (BG_BOTTOM[i] - BG_TOP[i]) * t) for i in range(3)))
+    logo = mark(92, background=INK, border=True)
+    img.paste(logo, (28, 26), logo)
+    d.text((134, 34), "HERM OS", font=font(LATIN_BOLD, 40), fill=TEXT)
+    d.text((136, 82), "Local AI operating system", font=font(LATIN_REG, 17), fill=GOLD)
+    d.line([(28, 136), (612, 136)], fill=GOLD_DIM, width=2)
+    img.save(os.path.join(HERE, "herm-boot", "splash.png"))
+    print("boot splash: 640x480")
+
+    # GRUB (UEFI boot) draws its own background at 1024x768.
+    g = Image.new("RGB", (1024, 768), BG_TOP)
+    gd = ImageDraw.Draw(g)
+    for yy in range(768):
+        t = yy / 767
+        gd.line([(0, yy), (1024, yy)],
+                fill=tuple(int(BG_TOP[i] + (BG_BOTTOM[i] - BG_TOP[i]) * t) for i in range(3)))
+    glogo = mark(150, background=INK, border=True)
+    g.paste(glogo, (60, 52), glogo)
+    gd.text((238, 70), "HERM OS", font=font(LATIN_BOLD, 64), fill=TEXT)
+    gd.text((240, 152), "Local AI operating system", font=font(LATIN_REG, 26), fill=GOLD)
+    gd.line([(60, 232), (964, 232)], fill=GOLD_DIM, width=3)
+    g.save(os.path.join(HERE, "herm-boot", "grub-splash.png"))
+    print("grub splash: 1024x768")
 
 
 def logo_files():
@@ -158,12 +193,14 @@ def banner():
     logo = mark(56, background=None, border=False)
     img.paste(logo, (18, (h - 56) // 2), logo)
     d.text((86, 22), "HERM OS", font=font(LATIN_BOLD, 30), fill=TEXT)
-    d.text((w - 250, 28), "Debian 13 installer", font=font(LATIN_REG, 18), fill=GOLD)
+    d.text((w - 210, 28), "HERM OS installer", font=font(LATIN_REG, 18), fill=GOLD)
     img.save(os.path.join(HERE, "herm-installer", "herm-banner.png"))
     print("installer banner: 800x75")
 
 
 if __name__ == "__main__":
+    os.makedirs(os.path.join(HERE, "herm-boot"), exist_ok=True)
     wallpaper()
     logo_files()
     banner()
+    boot_splash()

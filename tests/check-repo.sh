@@ -65,7 +65,8 @@ done
 for f in themes/herm-wallpaper/herm-wallpaper-2560x1440.png \
          themes/herm-logo/herm-logo.svg themes/herm-logo/herm-logo-256.png \
          themes/herm-plymouth/herm.script themes/herm-plymouth/logo.png \
-         themes/herm-installer/herm-banner.png; do
+         themes/herm-installer/herm-banner.png themes/herm-boot/splash.png \
+         themes/herm-boot/grub-splash.png; do
     if [ ! -s "$f" ]; then
         echo "MISSING ASSET: $f"
         fail=1

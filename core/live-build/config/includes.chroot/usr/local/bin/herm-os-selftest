@@ -158,8 +158,19 @@ if wait_for 600 server_up; then
     # window can end up unplaced or behind. Ask the X server for a visible window,
     # activate it if it exists, and open one as the user if it does not. This runs as
     # the live user because the X session belongs to them.
-    win_check() { runuser -u "$LIVE_USER" -- env HOME="/home/$LIVE_USER" DISPLAY=:0 \
-        xdotool search --onlyvisible --class firefox 2>/dev/null | head -n1; }
+    win_check() {
+        # Firefox's WM_CLASS is "firefox" or "Navigator" depending on the build, and the
+        # page title carries the address; try all three before saying there is no window.
+        for pattern in "--class firefox" "--class Navigator" "--name 127.0.0.1"; do
+            found=$(runuser -u "$LIVE_USER" -- env HOME="/home/$LIVE_USER" DISPLAY=:0 \
+                xdotool search --onlyvisible $pattern 2>/dev/null | head -n1)
+            if [ -n "$found" ]; then
+                printf '%s' "$found"
+                return 0
+            fi
+        done
+        return 0
+    }
     win=$(win_check)
     if [ -z "$win" ]; then
         mark "note no visible firefox window yet, opening the chat as the live user"

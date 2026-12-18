@@ -5,8 +5,8 @@
 @define-color herm_bg        #0b0f14;
 @define-color herm_bg_alt    #101c24;
 @define-color herm_line      #1b2b35;
-@define-color herm_accent    #2de1c2;
-@define-color herm_accent_2  #1e88a8;
+@define-color herm_accent    #d9b45a;
+@define-color herm_accent_2  #a8791f;
 @define-color herm_text      #e6f1f1;
 
 @define-color window_bg_color @herm_bg;

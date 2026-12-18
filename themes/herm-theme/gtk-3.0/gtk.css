@@ -8,8 +8,8 @@
 @define-color herm_bg        #0b0f14;
 @define-color herm_bg_alt    #101c24;
 @define-color herm_line      #1b2b35;
-@define-color herm_accent    #2de1c2;
-@define-color herm_accent_2  #1e88a8;
+@define-color herm_accent    #d9b45a;
+@define-color herm_accent_2  #a8791f;
 @define-color herm_text      #e6f1f1;
 @define-color herm_text_dim  #8fa3a8;
 
@@ -42,10 +42,10 @@ button {
   text-shadow: none;
   box-shadow: none;
 }
-button:hover  { background-color: #1c2d38; border-color: @herm_accent_2; }
-button:active { background-color: @herm_accent_2; color: #04121a; }
-button:checked { background-color: @herm_accent_2; color: #04121a; }
-button.suggested-action { background-color: @herm_accent_2; color: #04121a; border-color: @herm_accent; }
+button:hover  { background-color: #20242b; border-color: @herm_accent_2; }
+button:active { background-color: @herm_accent_2; color: #0b0f14; }
+button:checked { background-color: @herm_accent_2; color: #0b0f14; }
+button.suggested-action { background-color: @herm_accent_2; color: #0b0f14; border-color: @herm_accent; }
 
 entry, spinbutton, textview, .view, treeview.view {
   background-color: @herm_bg_alt;
@@ -60,7 +60,7 @@ menu, .menu, popover, .popover {
   color: @herm_text;
   border: 1px solid @herm_line;
 }
-menuitem:hover { background-color: @herm_accent_2; color: #04121a; }
+menuitem:hover { background-color: @herm_accent_2; color: #0b0f14; }
 
 notebook > header tab:checked { border-bottom-color: @herm_accent; }
 progressbar progress { background-color: @herm_accent_2; }

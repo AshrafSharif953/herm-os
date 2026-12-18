@@ -46,8 +46,15 @@ has_text() {
         fail=1
     fi
 }
+# The package list is read once into a file: piping unsquashfs into grep makes grep
+# exit on the first match, unsquashfs die of SIGPIPE, and pipefail turn a package that
+# IS installed into a failure. That bug failed a build whose ISO was fine.
+PKG_STATUS=$(mktemp)
+unsquashfs -cat "$SQ" var/lib/dpkg/status >"$PKG_STATUS" 2>/dev/null || true
+trap 'rm -f "$PKG_STATUS"' EXIT
+
 has_package() {
-    if unsquashfs -cat "$SQ" var/lib/dpkg/status 2>/dev/null | grep -qx "Package: $1"; then
+    if grep -qx "Package: $1" "$PKG_STATUS"; then
         echo "ok:   package $1 installed"
     else
         echo "FAIL: package $1 is not installed"
